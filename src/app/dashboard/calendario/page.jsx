@@ -323,6 +323,7 @@ function CalendarioContent() {
     const [mostrarFormularioAgenda, setMostrarFormularioAgenda] = useState(false);
     const [selectionPreview, setSelectionPreview] = useState(null);
     const [selectionDraft, setSelectionDraft] = useState(null);
+    const [fechasAdicionales, setFechasAdicionales] = useState([]);
     const [modalBloqueoAbierto, setModalBloqueoAbierto] = useState(false);
     const [bloqueoSeleccionado, setBloqueoSeleccionado] = useState(null);
     const [floatingDraft, setFloatingDraft] = useState(null);
@@ -648,6 +649,7 @@ function CalendarioContent() {
         setSelectionPreview(null);
         setSelectionDraft(null);
         setFloatingDraft(null);
+        setFechasAdicionales([]);
         setPopupMode("create");
         setPopupForm({
             nombrePaciente: "",
@@ -667,6 +669,7 @@ function CalendarioContent() {
         const start = slotInfo.start ?? slotInfo;
         const end = slotInfo.end ?? slotInfo;
         setPopupMode("create");
+        setFechasAdicionales([]);
 
         setfechaInicio(formatearFechaLocal(start));
         setHoraInicio(start.toTimeString().slice(0, 8));
@@ -723,6 +726,7 @@ function CalendarioContent() {
         }
 
         setPopupMode("edit");
+        setFechasAdicionales([]);
         setid_reserva(reserva.id_reserva);
         setNombrePaciente(reserva.nombrePaciente ?? "");
         setApellidoPaciente(reserva.apellidoPaciente ?? "");
@@ -871,6 +875,48 @@ function CalendarioContent() {
         }
 
         actualizarBorradorSeleccion(nuevoInicio, nuevoFin);
+    }
+
+    function agregarFechaAdicional(valorFecha) {
+        if (!selectionDraft || !valorFecha) {
+            toast.error("Selecciona una fecha para añadir.");
+            return false;
+        }
+
+        const fechaPrincipal = formatearFechaLocal(selectionDraft.start);
+        if (valorFecha === fechaPrincipal) {
+            toast.error("La fecha principal ya está incluida.");
+            return false;
+        }
+
+        if (valorFecha < formatearFechaLocal(new Date())) {
+            toast.error("No es posible agendar en fechas pasadas.");
+            return false;
+        }
+
+        const inicio = new Date(`${valorFecha}T${selectionDraft.start.toTimeString().slice(0, 8)}`);
+        const final = new Date(`${valorFecha}T${selectionDraft.end.toTimeString().slice(0, 8)}`);
+        if (!estaDentroHorarioAgenda(inicio, final)) {
+            toast.error("El horario adicional no es válido.");
+            return false;
+        }
+
+        if (isOverlapping(inicio, final)) {
+            toast.error("Una de las fechas seleccionadas tiene un bloqueo u hora preexistente.");
+            return false;
+        }
+
+        if (fechasAdicionales.includes(valorFecha)) {
+            toast.error("Esa fecha ya está incluida.");
+            return false;
+        }
+
+        setFechasAdicionales((prev) => [...prev, valorFecha].sort());
+        return true;
+    }
+
+    function quitarFechaAdicional(fecha) {
+        setFechasAdicionales((prev) => prev.filter((fechaSeleccionada) => fechaSeleccionada !== fecha));
     }
 
     function validarSeleccionPrevia(start, end, ignoredReservaId = null, opciones = {}) {
@@ -1148,6 +1194,69 @@ function CalendarioContent() {
             return false;
         }
         return false;
+    }
+
+    async function insertarMultiplesReservas(nombrePaciente, apellidoPaciente, rut, telefono, email, fechas, horaInicio, horaFinalizacion, id_profesional, monto_reserva = "", motivo_reserva = "") {
+        try {
+            const rutLimpio = normalizarRut(rut);
+            if (!nombrePaciente || !apellidoPaciente || !rutLimpio || !telefono || !Array.isArray(fechas) || fechas.length === 0 || !horaInicio || !horaFinalizacion || !id_profesional || !String(motivo_reserva ?? "").trim()) {
+                toast.error("Debe llenar todos los campos y seleccionar al menos una fecha.");
+                return false;
+            }
+
+            const nombreProfesional = obtenerNombreProfesionalParaEnvio(id_profesional);
+            if (!nombreProfesional) {
+                toast.error("No fue posible identificar el profesional seleccionado. Vuelve a seleccionar la agenda.");
+                return false;
+            }
+
+            const correoNormalizado = normalizarCorreoOpcional(email);
+            const res = await fetch(`${API}/reservaPacientes/insertarMultiplesReservas`, {
+                method: "POST",
+                headers: { Accept: "application/json", "Content-Type": "application/json" },
+                mode: "cors",
+                body: JSON.stringify({
+                    nombrePaciente,
+                    apellidoPaciente,
+                    nombreProfesional,
+                    rut: rutLimpio,
+                    telefono,
+                    email: correoNormalizado,
+                    fechas,
+                    horaInicio,
+                    horaFinalizacion,
+                    monto_reserva: monto_reserva || "",
+                    motivo_reserva: motivo_reserva || "",
+                    estadoReserva: "reservada",
+                    id_profesional,
+                })
+            });
+            const respuestaBackend = await res.json();
+
+            if (!res.ok && respuestaBackend.message === "conflicto") {
+                toast.error("No se creó ninguna reserva: una de las fechas ya está ocupada.");
+                return false;
+            }
+
+            if (!res.ok) {
+                toast.error("No fue posible agendar las fechas seleccionadas.");
+                return false;
+            }
+
+            if (respuestaBackend.message === true) {
+                setNombrePaciente(""); setApellidoPaciente(""); setTelefono(""); setRut(""); setEmail("");
+                await refrescarCalendario();
+                toast.success(`Se ingresaron correctamente ${respuestaBackend.cantidad} agendamientos.`);
+                return true;
+            }
+
+            toast.error("No fue posible agendar las fechas seleccionadas.");
+            return false;
+        } catch (error) {
+            console.log(error);
+            toast.error("Sin respuesta del servidor contacte a soporte.");
+            return false;
+        }
     }
 
     async function ingresarPacienteDesdeAgenda() {
@@ -1699,7 +1808,23 @@ function CalendarioContent() {
 
     async function confirmarAgendamientoDesdePopup() {
         if (!selectionDraft) return;
-        const created = await insertarNuevaReserva(
+        const fechaPrincipal = formatearFechaLocal(selectionDraft.start);
+        const fechas = [fechaPrincipal, ...fechasAdicionales];
+        const created = fechas.length > 1
+            ? await insertarMultiplesReservas(
+                popupForm.nombrePaciente,
+                popupForm.apellidoPaciente,
+                popupForm.rut,
+                popupForm.telefono,
+                popupForm.email,
+                fechas,
+                selectionDraft.start.toTimeString().slice(0, 8),
+                selectionDraft.end.toTimeString().slice(0, 8),
+                id_profesional,
+                popupForm.monto_reserva ?? "",
+                popupForm.motivo_reserva ?? ""
+            )
+            : await insertarNuevaReserva(
             popupForm.nombrePaciente,
             popupForm.apellidoPaciente,
             popupForm.rut,
@@ -1714,7 +1839,7 @@ function CalendarioContent() {
             popupForm.modalidad ?? "presencial",
             popupForm.monto_reserva ?? "",
             popupForm.motivo_reserva ?? ""
-        );
+            );
         if (created) {
             setNombrePaciente(popupForm.nombrePaciente);
             setApellidoPaciente(popupForm.apellidoPaciente);
@@ -1747,6 +1872,24 @@ function CalendarioContent() {
         );
 
         if (actualizado) {
+            if (fechasAdicionales.length > 0) {
+                const adicionalesCreadas = await insertarMultiplesReservas(
+                    popupForm.nombrePaciente,
+                    popupForm.apellidoPaciente,
+                    popupForm.rut,
+                    popupForm.telefono,
+                    popupForm.email,
+                    fechasAdicionales,
+                    selectionDraft.start.toTimeString().slice(0, 8),
+                    selectionDraft.end.toTimeString().slice(0, 8),
+                    id_profesional,
+                    popupForm.monto_reserva ?? "",
+                    popupForm.motivo_reserva ?? ""
+                );
+                if (!adicionalesCreadas) {
+                    return;
+                }
+            }
             setNombrePaciente(popupForm.nombrePaciente);
             setApellidoPaciente(popupForm.apellidoPaciente);
             setRut(popupForm.rut);
@@ -2505,6 +2648,9 @@ function CalendarioContent() {
                         actualizarFecha={actualizarFechaSeleccionDraft}
                         formatHora={formatHoraCorta}
                         formatFechaLarga={formatFechaLarga}
+                        fechasAdicionales={fechasAdicionales}
+                        onAgregarFechaAdicional={agregarFechaAdicional}
+                        onQuitarFechaAdicional={quitarFechaAdicional}
                     />
                 )}
 

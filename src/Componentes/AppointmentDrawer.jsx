@@ -246,7 +246,11 @@ function FormSection({
   listaTarifasProfesional = [],
   onBloquear,
   onCambiarEstado,
+  fechasAdicionales = [],
+  onAgregarFechaAdicional,
+  onQuitarFechaAdicional,
 }) {
+  const [fechaParaAgregar, setFechaParaAgregar] = useState("");
   const formatLocal = (d) => {
     if (!d) return "";
     try {
@@ -315,6 +319,62 @@ function FormSection({
             <p className="text-[12px] text-slate-500">
               Profesional: <span className="font-semibold text-slate-700">{selectionDraft.profesional}</span>
             </p>
+          )}
+        </div>
+      )}
+
+      {mode !== "bloqueo" && selectionDraft && (
+        <div className="rounded-xl border border-violet-100 bg-violet-50/50 p-3">
+          <div className="mb-3 flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-600">
+                Agendar en más fechas
+              </p>
+              <p className="mt-1 text-[12px] leading-5 text-slate-500">
+                {mode === "edit"
+                  ? "Las fechas añadidas crearán nuevas reservas con este mismo horario y profesional."
+                  : "Cada fecha usará el mismo horario y profesional."}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-100">
+              {mode === "create" ? fechasAdicionales.length + 1 : fechasAdicionales.length} fecha{(mode === "create" ? fechasAdicionales.length + 1 : fechasAdicionales.length) === 1 ? "" : "s"}
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="date"
+              value={fechaParaAgregar}
+              onChange={(e) => setFechaParaAgregar(e.target.value)}
+              className={inputClass}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (onAgregarFechaAdicional?.(fechaParaAgregar)) {
+                  setFechaParaAgregar("");
+                }
+              }}
+              className="shrink-0 rounded-xl bg-violet-600 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-violet-700"
+            >
+              Añadir
+            </button>
+          </div>
+          {fechasAdicionales.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {fechasAdicionales.map((fecha) => (
+                <span key={fecha} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white py-1 pl-2.5 pr-1 text-[12px] font-medium text-slate-700">
+                  {fecha.split("-").reverse().join("/")}
+                  <button
+                    type="button"
+                    onClick={() => onQuitarFechaAdicional?.(fecha)}
+                    className="grid h-5 w-5 place-items-center rounded-md text-slate-400 transition-colors hover:bg-violet-50 hover:text-violet-700"
+                    aria-label={`Quitar fecha ${fecha}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
           )}
         </div>
       )}
@@ -584,6 +644,9 @@ export function AppointmentDrawer({
   actualizarFecha,
   formatHora,
   formatFechaLarga,
+  fechasAdicionales = [],
+  onAgregarFechaAdicional,
+  onQuitarFechaAdicional,
 }) {
   const [mounted, setMounted] = useState(false);
   const drawerRef = useRef(null);
@@ -676,6 +739,9 @@ export function AppointmentDrawer({
               onCambiarEstado={onCambiarEstado}
               listaPrestaciones={listaPrestaciones}
               listaTarifasProfesional={listaTarifasProfesional}
+              fechasAdicionales={fechasAdicionales}
+              onAgregarFechaAdicional={onAgregarFechaAdicional}
+              onQuitarFechaAdicional={onQuitarFechaAdicional}
             />
           )}
         </div>
@@ -731,7 +797,7 @@ export function AppointmentDrawer({
                       className="flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors"
                       style={{ backgroundColor: "#6E56CF" }}
                     >
-                      Actualizar
+                      {fechasAdicionales.length > 0 ? `Actualizar y agendar (${fechasAdicionales.length})` : "Actualizar"}
                     </button>
                   </>
                 )}

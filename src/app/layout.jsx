@@ -92,6 +92,8 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
+  const registrarServiceWorker = process.env.NODE_ENV === "production";
+
   return (
     <html lang="es" className={`${inter.variable} ${outfit.variable} ${lora.variable}`}>
       <body className="min-h-screen bg-white">
@@ -110,7 +112,9 @@ export default function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: `
           if ('serviceWorker' in navigator) {
             window.addEventListener('load', function() {
-              navigator.serviceWorker.register('/sw.js').catch(function() {});
+              ${registrarServiceWorker
+                ? "navigator.serviceWorker.register('/sw.js').catch(function() {});"
+                : "navigator.serviceWorker.getRegistrations().then(function(registros) { registros.forEach(function(registro) { registro.unregister(); }); });"}
             });
           }
         `}} />
