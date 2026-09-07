@@ -359,23 +359,25 @@ function FormSection({
               Añadir
             </button>
           </div>
-          {fechasAdicionales.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {fechasAdicionales.map((fecha) => (
-                <span key={fecha} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white py-1 pl-2.5 pr-1 text-[12px] font-medium text-slate-700">
-                  {fecha.split("-").reverse().join("/")}
-                  <button
-                    type="button"
-                    onClick={() => onQuitarFechaAdicional?.(fecha)}
-                    className="grid h-5 w-5 place-items-center rounded-md text-slate-400 transition-colors hover:bg-violet-50 hover:text-violet-700"
-                    aria-label={`Quitar fecha ${fecha}`}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white py-1 pl-2.5 pr-2.5 text-[12px] font-medium text-slate-700">
+              <span className="font-semibold text-violet-700">Fecha seleccionada:</span>
+              {formatLocal(selectionDraft.start).split("-").reverse().join("/")}
+            </span>
+            {fechasAdicionales.map((fecha) => (
+              <span key={fecha} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white py-1 pl-2.5 pr-1 text-[12px] font-medium text-slate-700">
+                {fecha.split("-").reverse().join("/")}
+                <button
+                  type="button"
+                  onClick={() => onQuitarFechaAdicional?.(fecha)}
+                  className="grid h-5 w-5 place-items-center rounded-md text-slate-400 transition-colors hover:bg-violet-50 hover:text-violet-700"
+                  aria-label={`Quitar fecha ${fecha}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
         </div>
       )}
 
