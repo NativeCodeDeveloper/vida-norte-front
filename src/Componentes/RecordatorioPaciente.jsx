@@ -11,20 +11,52 @@
  *   - /dashboard/AgendaDetalle/[id_reserva]  (detalle de una cita)
  *   - AppointmentDrawer.jsx                  (panel lateral de la agenda)
  *   - /dashboard/paciente/[id_paciente]      (ficha del paciente)
+ *
+ * Las props `fecha` y `hora` (Date o string) alimentan la frase "el día X a las Y"
+ * de la plantilla de cita; si no llegan, se usa la redacción genérica.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
+import format from "date-fns/format";
+import es from "date-fns/locale/es";
 import { Textarea } from "@/components/ui/textarea";
 import ShadcnInput from "@/Componentes/shadcnInput2";
 import { normalizarTelefonoChile } from "@/lib/telefonoChile";
 
 const ETIQUETAS_TIPO = { cita: "Cita", pago: "Pago" };
 
+// Normaliza la fecha de la reserva (acepta Date o string "YYYY-MM-DD") y la
+// devuelve lista para la plantilla, ej: "viernes 27 de noviembre".
+function formatearFechaReserva(fecha) {
+    if (!fecha) return "";
+    const d = fecha instanceof Date ? fecha : new Date(`${String(fecha).slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return "";
+    return format(d, "EEEE d 'de' MMMM", { locale: es });
+}
+
+// Normaliza la hora de la reserva (acepta Date o string "HH:MM[:SS]") y la
+// devuelve sin segundos, ej: "10:30".
+function formatearHoraReserva(hora) {
+    if (!hora) return "";
+    if (hora instanceof Date) return format(hora, "HH:mm");
+    const texto = String(hora);
+    // La BD puede devolver la hora como TIME ("10:30:00") o como datetime ISO completo
+    if (texto.includes("T")) {
+        const d = new Date(texto);
+        return Number.isNaN(d.getTime()) ? texto : format(d, "HH:mm");
+    }
+    const partes = texto.split(":");
+    if (partes.length < 2) return texto;
+    return `${partes[0]}:${partes[1]}`;
+}
+
 // Arma la plantilla con la firma real de la clínica (nombre, teléfono/WhatsApp y
 // dirección configurados en "Datos de la Empresa"), para que el paciente siempre
 // tenga un canal claro por dónde responder o comunicarse.
-function construirPlantilla(tipo, datosEmpresa, nombreProfesional) {
+// fechaReserva/horaReserva ya vienen formateados; si están, la cita menciona
+// explícitamente el día y la hora de la reserva.
+function construirPlantilla(tipo, datosEmpresa, nombreProfesional, fechaReserva = "", horaReserva = "") {
     const nombreEmpresa = String(datosEmpresa?.empresaNombre ?? "").trim() || "AgendaClínica";
     const telefonoContacto = String(datosEmpresa?.contactoWhatsapp || datosEmpresa?.contactoTelefono || "").trim();
     const direccion = String(datosEmpresa?.contactoDireccion ?? "").trim();
@@ -52,11 +84,21 @@ function construirPlantilla(tipo, datosEmpresa, nombreProfesional) {
         };
     }
 
+    // Con fecha/hora disponibles se explicita el momento de la reserva; sin ellas
+    // (ej. recordatorio desde la ficha del paciente, que no tiene reserva asociada)
+    // se mantiene la redacción genérica original.
+    const cuando = [fechaReserva && `el día ${fechaReserva}`, horaReserva && `a las ${horaReserva}`]
+        .filter(Boolean)
+        .join(" ");
+    const fraseCita = cuando
+        ? `Le recordamos que tiene la cita${conProfesional} ${cuando} en ${nombreEmpresa}. `
+        : `Le recordamos que tiene una cita programada${conProfesional} en ${nombreEmpresa}. `;
+
     return {
         asunto: `Recordatorio de su próxima cita – ${nombreEmpresa}`,
         mensaje:
             "Estimado/a paciente,\n\n" +
-            `Le recordamos que tiene una cita programada${conProfesional} en ${nombreEmpresa}. ` +
+            fraseCita +
             "Le solicitamos confirmar su asistencia o comunicarse con nosotros en caso de necesitar reagendar.\n\n" +
             "Ante cualquier duda o inconveniente, no dude en contactarnos:" +
             bloqueContacto +
@@ -65,14 +107,18 @@ function construirPlantilla(tipo, datosEmpresa, nombreProfesional) {
     };
 }
 
-export function RecordatorioPaciente({ email: emailInicial = "", telefono = "", nombreProfesional = "", compact = false, className = "" }) {
+export function RecordatorioPaciente({ email: emailInicial = "", telefono = "", nombreProfesional = "", fecha = null, hora = null, compact = false, className = "" }) {
     const API = process.env.NEXT_PUBLIC_API_URL;
 
     const [datosEmpresa, setDatosEmpresa] = useState(null);
     const [tipo, setTipo] = useState("cita");
     const [email, setEmail] = useState(emailInicial ?? "");
-    const [asunto, setAsunto] = useState(() => construirPlantilla("cita", null, nombreProfesional).asunto);
-    const [mensaje, setMensaje] = useState(() => construirPlantilla("cita", null, nombreProfesional).mensaje);
+    // Se normalizan a texto de una vez para que los efectos dependan de strings
+    // estables (aunque el padre pase objetos Date nuevos en cada render).
+    const fechaReserva = useMemo(() => formatearFechaReserva(fecha), [fecha]);
+    const horaReserva = useMemo(() => formatearHoraReserva(hora), [hora]);
+    const [asunto, setAsunto] = useState(() => construirPlantilla("cita", null, nombreProfesional, fechaReserva, horaReserva).asunto);
+    const [mensaje, setMensaje] = useState(() => construirPlantilla("cita", null, nombreProfesional, fechaReserva, horaReserva).mensaje);
     const [tocado, setTocado] = useState(false);
     const [enviando, setEnviando] = useState(false);
 
@@ -101,13 +147,14 @@ export function RecordatorioPaciente({ email: emailInicial = "", telefono = "", 
     }, [API]);
 
     // Mientras el usuario no haya editado a mano el asunto/mensaje, se refresca la
-    // plantilla en cuanto llegan los datos reales de la clínica (nombre, teléfono, etc.).
+    // plantilla en cuanto llegan los datos reales de la clínica (nombre, teléfono,
+    // etc.) o la fecha/hora de la reserva.
     useEffect(() => {
         if (tocado) return;
-        const plantilla = construirPlantilla(tipo, datosEmpresa, nombreProfesional);
+        const plantilla = construirPlantilla(tipo, datosEmpresa, nombreProfesional, fechaReserva, horaReserva);
         setAsunto(plantilla.asunto);
         setMensaje(plantilla.mensaje);
-    }, [datosEmpresa, tipo, tocado, nombreProfesional]);
+    }, [datosEmpresa, tipo, tocado, nombreProfesional, fechaReserva, horaReserva]);
 
     function cambiarTipo(nuevoTipo) {
         setTipo(nuevoTipo);

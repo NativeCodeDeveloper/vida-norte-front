@@ -254,6 +254,8 @@ export default function AgendaDetalle() {
                             email={dataReservaId[0]?.email}
                             telefono={dataReservaId[0]?.telefono}
                             nombreProfesional={dataReservaId[0]?.nombreProfesional}
+                            fecha={dataReservaId[0]?.fechaInicio}
+                            hora={dataReservaId[0]?.horaInicio}
                         />
                     </div>
 

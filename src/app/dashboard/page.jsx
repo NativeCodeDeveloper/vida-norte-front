@@ -415,7 +415,7 @@ export default function AgendaCitas() {
                 return toast.error("Debe ingresar datos para filtrar.");
             } else {
                 const respuestaBackend = await res.json();
-                if (respuestaBackend.length > 0) {
+                if (Array.isArray(respuestaBackend) && respuestaBackend.length > 0) {
                     setdataLista(respuestaBackend);
                     return toast.success("Similitud de RUT encontrada")
                 } else {
@@ -444,7 +444,7 @@ export default function AgendaCitas() {
                 return toast.error("Debe ingresar datos para filtrar.");
             } else {
                 const respuestaBackend = await res.json();
-                if (respuestaBackend.length > 0) {
+                if (Array.isArray(respuestaBackend) && respuestaBackend.length > 0) {
                     setdataLista(respuestaBackend);
                     return toast.success("Similitud de nombre encontrada")
                 } else {
@@ -466,10 +466,11 @@ export default function AgendaCitas() {
             });
 
             const respuestaBackend = await res.json();
-            if (respuestaBackend) {
-                setDataListaBase(respuestaBackend);
-                setdataLista(respuestaBackend);
+            if (!res.ok || !Array.isArray(respuestaBackend)) {
+                throw new Error(respuestaBackend?.message || "No fue posible cargar las citas.");
             }
+            setDataListaBase(respuestaBackend);
+            setdataLista(respuestaBackend);
         } catch (err) {
             console.log(err);
             return toast.error(err.message);
@@ -482,7 +483,7 @@ export default function AgendaCitas() {
 
     useEffect(() => {
         if (!Array.isArray(dataListaBase) || dataListaBase.length === 0) {
-            setdataLista(dataListaBase);
+            setdataLista(Array.isArray(dataListaBase) ? dataListaBase : []);
             return;
         }
         setdataLista(aplicarFiltrosCombinados(dataListaBase));

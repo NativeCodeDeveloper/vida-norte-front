@@ -198,6 +198,8 @@ function InfoSection({ reserva, start, end, formatHora, formatFechaLarga }) {
           email={reserva?.email}
           telefono={reserva?.telefono}
           nombreProfesional={reserva?.nombreProfesional}
+          fecha={start}
+          hora={start}
           compact
         />
       )}
@@ -590,6 +592,8 @@ function FormSection({
           email={popupForm.email}
           telefono={popupForm.telefono}
           nombreProfesional={selectionDraft?.profesional}
+          fecha={selectionDraft?.start}
+          hora={selectionDraft?.start}
           compact
         />
       )}
